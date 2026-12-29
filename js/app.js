@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
   const fpsDisplay = document.getElementById("fps-display");
   const levelDisplay = document.getElementById("level-display");
+  const selectedDisplay = document.getElementById("selected-display");
   const angleDisplay = document.getElementById("angle-display");
   const windDisplay = document.getElementById("wind-display");
   const windGaugeFill = document.getElementById("wind-gauge-fill");
@@ -65,6 +66,7 @@
       rotateRight: false,
     },
     rotorAngleDeg: 45,
+    selectedTowerIndex: 0,
     mouseDragging: false,
     levelIndex: 0,
     syncProgress: 0,
@@ -99,30 +101,42 @@
   }
 
   class AnemometerTower {
-    constructor({ xRatio, mastHeight = 110, baseWind = 6, gustOffset = 0, label = "A" }) {
+    constructor({ xRatio, mastHeight = 110, baseWind = 6, gustOffset = 0, label = "A", initialAngle = 0 }) {
       this.xRatio = xRatio;
       this.mastHeight = mastHeight;
       this.baseWind = baseWind;
       this.gustOffset = gustOffset;
       this.label = label;
       this.windSpeed = baseWind;
+      this.rotorAngleDeg = initialAngle;
       this.angle = gustOffset;
     }
 
-    update(dt, elapsed, rotorAngleDeg) {
+    update(dt, elapsed) {
       this.windSpeed = calculateWindSpeed({
         baseWind: this.baseWind,
         elapsed,
         gustOffset: this.gustOffset,
-        rotorAngleDeg,
+        rotorAngleDeg: this.rotorAngleDeg,
       });
       // Spin cups proportionally to deterministic effective wind speed
       this.angle += this.windSpeed * 0.95 * dt;
     }
 
-    draw(ctx, width, groundY) {
+    draw(ctx, width, groundY, isSelected = false) {
       const x = width * this.xRatio;
       const topY = groundY - this.mastHeight;
+
+      // Selection highlight ring
+      if (isSelected) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(x, topY + 2, 34, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       // Ground concrete pad
       ctx.fillStyle = "#64748b";
@@ -152,10 +166,10 @@
         ctx.stroke();
       }
 
-      // Cross-arm & vane (tilts with manual rotor angle control)
+      // Cross-arm & vane (tilts with this tower's rotor angle)
       ctx.save();
       ctx.translate(x, topY + 6);
-      ctx.rotate((state.rotorAngleDeg * Math.PI) / 180);
+      ctx.rotate((this.rotorAngleDeg * Math.PI) / 180);
 
       ctx.strokeStyle = "#e2e8f0";
       ctx.lineWidth = 2.5;
@@ -210,10 +224,15 @@
       const badgeH = 18;
       const badgeX = x - badgeW / 2;
       const badgeY = topY + 20;
-      ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+      ctx.fillStyle = isSelected ? "rgba(14, 116, 144, 0.92)" : "rgba(15, 23, 42, 0.8)";
       ctx.beginPath();
       ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 4);
       ctx.fill();
+      if (isSelected) {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+      }
 
       ctx.fillStyle = "#e2e8f0";
       ctx.font = "10px system-ui, sans-serif";
@@ -229,8 +248,15 @@
     state.battery = 100;
     state.allComplete = false;
     const level = LEVELS[state.levelIndex];
+    state.selectedTowerIndex = 0;
     state.rotorAngleDeg = level.initialRotorDeg;
-    state.towers = level.towers.map((cfg) => new AnemometerTower(cfg));
+    state.towers = level.towers.map(
+      (cfg) => new AnemometerTower({ ...cfg, initialAngle: level.initialRotorDeg })
+    );
+
+    if (selectedDisplay && state.towers[0]) {
+      selectedDisplay.textContent = `Tower: ${state.towers[0].label}`;
+    }
 
     if (levelDisplay) {
       levelDisplay.textContent = `Level: ${state.levelIndex + 1}/${LEVELS.length} (${level.name})`;
@@ -318,6 +344,22 @@
       state.keys.rotateRight = true;
     } else if (e.code === "KeyR") {
       loadLevel(state.allComplete ? 0 : state.levelIndex);
+    } else if (e.code === "Tab") {
+      e.preventDefault();
+      if (state.towers.length > 0) {
+        state.selectedTowerIndex = (state.selectedTowerIndex + 1) % state.towers.length;
+        if (selectedDisplay) {
+          selectedDisplay.textContent = `Tower: ${state.towers[state.selectedTowerIndex].label}`;
+        }
+      }
+    } else if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") {
+      const idx = Number(e.code.slice(-1)) - 1;
+      if (idx < state.towers.length) {
+        state.selectedTowerIndex = idx;
+        if (selectedDisplay) {
+          selectedDisplay.textContent = `Tower: ${state.towers[idx].label}`;
+        }
+      }
     }
   }
 
@@ -336,16 +378,38 @@
   }
 
   function updateRotorFromPointer(clientX, clientY) {
+    const tower = state.towers[state.selectedTowerIndex];
+    if (!tower) return;
     const rect = canvas.getBoundingClientRect();
     const px = clientX - rect.left;
     const py = clientY - rect.top;
-    const centerX = state.width * 0.5;
-    const centerY = getGroundY() - 110;
+    const centerX = state.width * tower.xRatio;
+    const centerY = getGroundY() - tower.mastHeight + 6;
     const deg = (Math.atan2(py - centerY, px - centerX) * 180) / Math.PI;
-    state.rotorAngleDeg = Math.max(-60, Math.min(60, deg));
+    tower.rotorAngleDeg = Math.max(-60, Math.min(60, deg));
+    state.rotorAngleDeg = tower.rotorAngleDeg;
   }
 
   function handlePointerDown(e) {
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const groundY = getGroundY();
+
+    // Check if the user clicked directly on a tower to select it
+    for (let i = 0; i < state.towers.length; i += 1) {
+      const t = state.towers[i];
+      const tx = state.width * t.xRatio;
+      const topY = groundY - t.mastHeight - 24;
+      if (Math.abs(px - tx) <= 38 && py >= topY && py <= groundY + 10) {
+        state.selectedTowerIndex = i;
+        if (selectedDisplay) {
+          selectedDisplay.textContent = `Tower: ${t.label}`;
+        }
+        break;
+      }
+    }
+
     state.mouseDragging = true;
     updateRotorFromPointer(e.clientX, e.clientY);
   }
@@ -488,13 +552,17 @@
       p.radius += 14 * dt;
     }
 
-    // Manual rotor angle keyboard control
+    // Manual rotor angle keyboard control for the selected tower
+    const activeTower = state.towers[state.selectedTowerIndex];
     const rotateSpeed = 90;
-    if (state.keys.rotateLeft) {
-      state.rotorAngleDeg = Math.max(-60, state.rotorAngleDeg - rotateSpeed * dt);
-    }
-    if (state.keys.rotateRight) {
-      state.rotorAngleDeg = Math.min(60, state.rotorAngleDeg + rotateSpeed * dt);
+    if (activeTower) {
+      if (state.keys.rotateLeft) {
+        activeTower.rotorAngleDeg = Math.max(-60, activeTower.rotorAngleDeg - rotateSpeed * dt);
+      }
+      if (state.keys.rotateRight) {
+        activeTower.rotorAngleDeg = Math.min(60, activeTower.rotorAngleDeg + rotateSpeed * dt);
+      }
+      state.rotorAngleDeg = activeTower.rotorAngleDeg;
     }
     if (angleDisplay) {
       angleDisplay.textContent = `Rotor: ${Math.round(state.rotorAngleDeg)}°`;
@@ -502,7 +570,7 @@
 
     let totalWind = 0;
     for (const tower of state.towers) {
-      tower.update(dt, state.elapsed, state.rotorAngleDeg);
+      tower.update(dt, state.elapsed);
       totalWind += tower.windSpeed;
     }
     const avgWind = state.towers.length > 0 ? totalWind / state.towers.length : 0;
@@ -809,8 +877,8 @@
     drawMountains(width, height);
     drawSteam();
     drawGroundAndGeyser(width, height);
-    for (const tower of state.towers) {
-      tower.draw(ctx, width, getGroundY());
+    for (let i = 0; i < state.towers.length; i += 1) {
+      state.towers[i].draw(ctx, width, getGroundY(), i === state.selectedTowerIndex);
     }
     drawPlayer();
   }
