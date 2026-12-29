@@ -17,6 +17,22 @@
   const targetDisplay = document.getElementById("target-display");
   const syncDisplay = document.getElementById("sync-display");
   const statusMessage = document.getElementById("status-message");
+  const mainMenu = document.getElementById("main-menu");
+  const btnStart = document.getElementById("btn-start");
+  const btnLevel1 = document.getElementById("btn-level-1");
+  const btnLevel2 = document.getElementById("btn-level-2");
+  const btnPause = document.getElementById("btn-pause");
+  const btnRestart = document.getElementById("btn-restart");
+  const btnMenu = document.getElementById("btn-menu");
+
+  function syncMenuVisibility() {
+    if (mainMenu) {
+      mainMenu.classList.toggle("hidden", state.mode !== "title");
+    }
+    if (btnPause) {
+      btnPause.textContent = state.mode === "paused" ? "Resume" : "Pause";
+    }
+  }
 
   const LEVELS = [
     {
@@ -1358,6 +1374,7 @@
     if (state.mode === "playing") {
       update(dt);
     }
+    syncMenuVisibility();
     render();
 
     state.rafId = window.requestAnimationFrame(loop);
@@ -1369,6 +1386,58 @@
     resizeCanvas();
     state.running = true;
     state.lastTime = 0;
+    syncMenuVisibility();
+
+    if (btnStart) {
+      btnStart.addEventListener("click", () => {
+        loadLevel(0);
+        state.mode = "playing";
+        state.lastTime = 0;
+        syncMenuVisibility();
+      });
+    }
+    if (btnLevel1) {
+      btnLevel1.addEventListener("click", () => {
+        loadLevel(0);
+        state.mode = "playing";
+        state.lastTime = 0;
+        syncMenuVisibility();
+      });
+    }
+    if (btnLevel2) {
+      btnLevel2.addEventListener("click", () => {
+        loadLevel(1);
+        state.mode = "playing";
+        state.lastTime = 0;
+        syncMenuVisibility();
+      });
+    }
+    if (btnPause) {
+      btnPause.addEventListener("click", () => {
+        if (state.mode === "playing") {
+          state.mode = "paused";
+        } else if (state.mode === "paused") {
+          state.mode = "playing";
+          state.lastTime = 0;
+        }
+        syncMenuVisibility();
+      });
+    }
+    if (btnRestart) {
+      btnRestart.addEventListener("click", () => {
+        loadLevel(state.allComplete ? 0 : state.levelIndex);
+        state.mode = "playing";
+        state.lastTime = 0;
+        syncMenuVisibility();
+      });
+    }
+    if (btnMenu) {
+      btnMenu.addEventListener("click", () => {
+        state.mode = "title";
+        syncMenuVisibility();
+      });
+    }
+
     state.rafId = window.requestAnimationFrame(loop);
   }
 
