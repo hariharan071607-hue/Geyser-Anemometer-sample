@@ -408,8 +408,8 @@
         state.mode = "playing";
         return;
       }
-      if (state.mode === "victory") {
-        loadLevel(0);
+      if (state.mode === "victory" || state.mode === "failed") {
+        loadLevel(state.mode === "victory" ? 0 : state.levelIndex);
         state.mode = "playing";
         return;
       }
@@ -494,8 +494,8 @@
         state.mode = "playing";
         return;
       }
-      if (state.mode === "victory") {
-        loadLevel(0);
+      if (state.mode === "victory" || state.mode === "failed") {
+        loadLevel(state.mode === "victory" ? 0 : state.levelIndex);
         state.mode = "playing";
         return;
       }
@@ -543,8 +543,8 @@
       state.mode = "playing";
       return;
     }
-    if (state.mode === "victory") {
-      loadLevel(0);
+    if (state.mode === "victory" || state.mode === "failed") {
+      loadLevel(state.mode === "victory" ? 0 : state.levelIndex);
       state.mode = "playing";
       return;
     }
@@ -935,6 +935,16 @@
       }
     }
 
+    // Failure condition: core battery depleted
+    if (state.mode === "playing" && state.battery <= 0) {
+      state.mode = "failed";
+      if (statusMessage) {
+        statusMessage.textContent = "Core battery depleted! Press R or Enter to restart.";
+        statusMessage.classList.remove("target-met");
+      }
+      return;
+    }
+
     // Configuration puzzle check
     if (!state.allComplete && !state.levelComplete && level) {
       if (inRange) {
@@ -1213,7 +1223,12 @@
     const level = LEVELS[state.levelIndex];
     if (!level) return;
 
-    if (state.mode === "title" || state.mode === "paused" || state.mode === "victory") {
+    if (
+      state.mode === "title" ||
+      state.mode === "paused" ||
+      state.mode === "victory" ||
+      state.mode === "failed"
+    ) {
       const boxW = Math.min(400, width - 32);
       const boxH = 96;
       const boxX = (width - boxW) / 2;
@@ -1221,21 +1236,28 @@
 
       const heading =
         state.mode === "title" ? "Geyser Anemometer" :
-        state.mode === "paused" ? "Paused" : "Mission Complete!";
+        state.mode === "paused" ? "Paused" :
+        state.mode === "failed" ? "System Failure" : "Mission Complete!";
       const sub =
         state.mode === "title" ? "Press Enter or Click to Start" :
-        state.mode === "paused" ? "Press P / Esc / Click to Resume" : "Press Enter, R, or Click to Replay";
+        state.mode === "paused" ? "Press P / Esc / Click to Resume" :
+        state.mode === "failed" ? "Core battery depleted — Press Enter, R, or Click to Restart" :
+        "Press Enter, R, or Click to Replay";
 
       ctx.save();
       ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
-      ctx.strokeStyle = state.mode === "victory" ? "#4ade80" : "#38bdf8";
+      ctx.strokeStyle =
+        state.mode === "victory" ? "#4ade80" :
+        state.mode === "failed" ? "#f87171" : "#38bdf8";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.roundRect(boxX, boxY, boxW, boxH, 10);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = state.mode === "victory" ? "#4ade80" : "#e2e8f0";
+      ctx.fillStyle =
+        state.mode === "victory" ? "#4ade80" :
+        state.mode === "failed" ? "#f87171" : "#e2e8f0";
       ctx.font = "bold 20px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
