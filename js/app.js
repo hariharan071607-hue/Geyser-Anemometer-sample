@@ -13,6 +13,13 @@
     frameCount: 0,
     running: false,
     rafId: null,
+    steamTimer: 0,
+    steamParticles: [],
+    clouds: [
+      { x: 0.15, y: 0.16, scale: 1.0, speed: 0.008 },
+      { x: 0.52, y: 0.11, scale: 1.3, speed: 0.006 },
+      { x: 0.84, y: 0.21, scale: 0.85, speed: 0.01 },
+    ],
   };
 
   function resizeCanvas() {
@@ -30,6 +37,23 @@
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
   }
 
+  function spawnSteam() {
+    const { width, height } = state;
+    const ventX = width * 0.5;
+    const ventY = height * 0.72;
+
+    state.steamParticles.push({
+      x: ventX + (Math.random() - 0.5) * 26,
+      y: ventY - 4,
+      vx: (Math.random() - 0.5) * 18 + 8,
+      vy: -(28 + Math.random() * 26),
+      radius: 10 + Math.random() * 10,
+      alpha: 0.28 + Math.random() * 0.18,
+      life: 0,
+      maxLife: 2.8 + Math.random() * 1.8,
+    });
+  }
+
   function update(dt) {
     state.elapsed += dt;
     state.fpsTimer += dt;
@@ -43,47 +67,190 @@
       state.fpsTimer = 0;
       state.frameCount = 0;
     }
+
+    // Drift clouds horizontally across the sky
+    for (const cloud of state.clouds) {
+      cloud.x += cloud.speed * dt;
+      if (cloud.x > 1.15) {
+        cloud.x = -0.15;
+      }
+    }
+
+    // Emit ambient steam from the geyser vent
+    state.steamTimer += dt;
+    if (state.steamTimer >= 0.16) {
+      state.steamTimer = 0;
+      spawnSteam();
+    }
+
+    for (let i = state.steamParticles.length - 1; i >= 0; i -= 1) {
+      const p = state.steamParticles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        state.steamParticles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.radius += 14 * dt;
+    }
+  }
+
+  function drawSky(width, height) {
+    const sky = ctx.createLinearGradient(0, 0, 0, height * 0.7);
+    sky.addColorStop(0, "#1e3a5f");
+    sky.addColorStop(0.55, "#4b7fa3");
+    sky.addColorStop(1, "#e8c89e");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+
+    // Low warm sun glow
+    const sunX = width * 0.76;
+    const sunY = height * 0.28;
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, Math.min(width, height) * 0.26);
+    sunGlow.addColorStop(0, "rgba(255, 244, 214, 0.95)");
+    sunGlow.addColorStop(0.2, "rgba(255, 224, 150, 0.45)");
+    sunGlow.addColorStop(1, "rgba(255, 224, 150, 0)");
+    ctx.fillStyle = sunGlow;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, Math.min(width, height) * 0.26, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawClouds(width, height) {
+    ctx.fillStyle = "rgba(255, 248, 236, 0.45)";
+    for (const cloud of state.clouds) {
+      const cx = cloud.x * width;
+      const cy = cloud.y * height;
+      const r = 24 * cloud.scale;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.9, cy - r * 0.25, r * 0.85, 0, Math.PI * 2);
+      ctx.arc(cx + r * 1.8, cy + r * 0.05, r * 0.72, 0, Math.PI * 2);
+      ctx.arc(cx - r * 0.85, cy + r * 0.1, r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawMountains(width, height) {
+    // Far ridge
+    ctx.fillStyle = "#3f586e";
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.68);
+    ctx.lineTo(width * 0.14, height * 0.44);
+    ctx.lineTo(width * 0.29, height * 0.56);
+    ctx.lineTo(width * 0.46, height * 0.39);
+    ctx.lineTo(width * 0.63, height * 0.54);
+    ctx.lineTo(width * 0.81, height * 0.42);
+    ctx.lineTo(width, height * 0.57);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Closer geothermal ridge
+    ctx.fillStyle = "#4b5563";
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.72);
+    ctx.lineTo(width * 0.18, height * 0.55);
+    ctx.lineTo(width * 0.36, height * 0.64);
+    ctx.lineTo(width * 0.58, height * 0.53);
+    ctx.lineTo(width * 0.78, height * 0.62);
+    ctx.lineTo(width, height * 0.58);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawGroundAndGeyser(width, height) {
+    const groundTop = height * 0.72;
+
+    // Mineral-rich ground plane
+    const ground = ctx.createLinearGradient(0, groundTop - 20, 0, height);
+    ground.addColorStop(0, "#8c7355");
+    ground.addColorStop(0.4, "#6e5a45");
+    ground.addColorStop(1, "#3b3026");
+    ctx.fillStyle = ground;
+    ctx.beginPath();
+    ctx.moveTo(0, groundTop + 8);
+    ctx.quadraticCurveTo(width * 0.25, groundTop - 22, width * 0.5, groundTop);
+    ctx.quadraticCurveTo(width * 0.75, groundTop - 18, width, groundTop + 12);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Shallow turquoise geothermal pool around the vent
+    const cx = width * 0.5;
+    const cy = groundTop + 10;
+    const poolRx = Math.min(width * 0.22, 180);
+    const poolRy = 22;
+
+    ctx.fillStyle = "#d9c29c";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 4, poolRx + 16, poolRy + 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const pool = ctx.createRadialGradient(cx, cy, 8, cx, cy, poolRx);
+    pool.addColorStop(0, "#2dd4bf");
+    pool.addColorStop(0.6, "#0d9488");
+    pool.addColorStop(1, "#b4976a");
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, poolRx, poolRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Geyser cone / vent mound
+    ctx.fillStyle = "#5c4d3e";
+    ctx.beginPath();
+    ctx.moveTo(cx - 58, groundTop + 10);
+    ctx.quadraticCurveTo(cx - 34, groundTop - 26, cx - 20, groundTop - 18);
+    ctx.lineTo(cx + 20, groundTop - 18);
+    ctx.quadraticCurveTo(cx + 34, groundTop - 26, cx + 58, groundTop + 10);
+    ctx.closePath();
+    ctx.fill();
+
+    // Dark vent opening
+    ctx.fillStyle = "#1c1917";
+    ctx.beginPath();
+    ctx.ellipse(cx, groundTop - 16, 18, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Scattered mineral rocks
+    const rocks = [
+      { x: 0.14, y: 0.82, rx: 22, ry: 12 },
+      { x: 0.24, y: 0.78, rx: 14, ry: 8 },
+      { x: 0.77, y: 0.8, rx: 26, ry: 13 },
+      { x: 0.87, y: 0.86, rx: 18, ry: 10 },
+    ];
+    ctx.fillStyle = "#4f4236";
+    for (const r of rocks) {
+      ctx.beginPath();
+      ctx.ellipse(width * r.x, height * r.y, r.rx, r.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawSteam() {
+    for (const p of state.steamParticles) {
+      const progress = p.life / p.maxLife;
+      const fade = (1 - progress) * p.alpha;
+      ctx.fillStyle = `rgba(241, 245, 249, ${fade.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function render() {
-    const { width, height, elapsed } = state;
+    const { width, height } = state;
 
-    ctx.fillStyle = "#0f172a";
-    ctx.fillRect(0, 0, width, height);
-
-    // Subtle background grid
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
-    ctx.lineWidth = 1;
-    const gridSize = 40;
-    ctx.beginPath();
-    for (let x = 0; x <= width; x += gridSize) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
-    }
-    for (let y = 0; y <= height; y += gridSize) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-    }
-    ctx.stroke();
-
-    // Smoothly orbiting indicator confirming the loop is active
-    const cx = width / 2;
-    const cy = height / 2;
-    const radius = Math.min(width, height) * 0.12;
-    const angle = elapsed * 2;
-    const x = cx + Math.cos(angle) * radius;
-    const y = cy + Math.sin(angle) * radius;
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(x, y, 8, 0, Math.PI * 2);
-    ctx.fillStyle = "#38bdf8";
-    ctx.fill();
+    drawSky(width, height);
+    drawClouds(width, height);
+    drawMountains(width, height);
+    drawSteam();
+    drawGroundAndGeyser(width, height);
   }
 
   function loop(timestamp) {
