@@ -5,6 +5,11 @@
   const levelDisplay = document.getElementById("level-display");
   const angleDisplay = document.getElementById("angle-display");
   const windDisplay = document.getElementById("wind-display");
+  const windGaugeFill = document.getElementById("wind-gauge-fill");
+  const windTargetZone = document.getElementById("wind-target-zone");
+  const batteryFill = document.getElementById("battery-fill");
+  const batteryDisplay = document.getElementById("battery-display");
+  const warningBanner = document.getElementById("warning-banner");
   const targetDisplay = document.getElementById("target-display");
   const syncDisplay = document.getElementById("sync-display");
   const statusMessage = document.getElementById("status-message");
@@ -63,6 +68,7 @@
     mouseDragging: false,
     levelIndex: 0,
     syncProgress: 0,
+    battery: 100,
     allComplete: false,
     player: {
       x: 180,
@@ -220,6 +226,7 @@
   function loadLevel(index) {
     state.levelIndex = index;
     state.syncProgress = 0;
+    state.battery = 100;
     state.allComplete = false;
     const level = LEVELS[state.levelIndex];
     state.rotorAngleDeg = level.initialRotorDeg;
@@ -230,6 +237,11 @@
     }
     if (targetDisplay) {
       targetDisplay.textContent = `Target: ${level.targetMin.toFixed(1)}–${level.targetMax.toFixed(1)} m/s`;
+    }
+    if (windTargetZone) {
+      const maxWind = 10;
+      windTargetZone.style.left = `${(level.targetMin / maxWind) * 100}%`;
+      windTargetZone.style.width = `${((level.targetMax - level.targetMin) / maxWind) * 100}%`;
     }
     if (statusMessage) {
       statusMessage.textContent = "Q/E or Drag: Rotor | R: Reset";
@@ -496,13 +508,55 @@
     const avgWind = state.towers.length > 0 ? totalWind / state.towers.length : 0;
 
     if (windDisplay) {
-      windDisplay.textContent = `Avg: ${avgWind.toFixed(2)} m/s`;
+      windDisplay.textContent = `${avgWind.toFixed(2)} m/s`;
+    }
+    if (windGaugeFill) {
+      windGaugeFill.style.width = `${Math.min(100, (avgWind / 10) * 100)}%`;
+    }
+
+    // Battery drain (slightly faster while actively rotating the rotor)
+    const rotating = state.keys.rotateLeft || state.keys.rotateRight || state.mouseDragging;
+    if (!state.allComplete) {
+      state.battery = Math.max(0, state.battery - (rotating ? 2.2 : 0.7) * dt);
+    }
+    if (batteryDisplay) {
+      batteryDisplay.textContent = `${Math.round(state.battery)}%`;
+    }
+    if (batteryFill) {
+      batteryFill.style.width = `${state.battery}%`;
+      if (state.battery < 25) {
+        batteryFill.style.backgroundColor = "#f87171";
+      } else if (state.battery < 50) {
+        batteryFill.style.backgroundColor = "#facc15";
+      } else {
+        batteryFill.style.backgroundColor = "#4ade80";
+      }
+    }
+
+    // Warnings indicator
+    const level = LEVELS[state.levelIndex];
+    const inRange = level ? avgWind >= level.targetMin && avgWind <= level.targetMax : false;
+    if (warningBanner) {
+      warningBanner.classList.remove("warn", "danger");
+      if (state.battery <= 0) {
+        warningBanner.textContent = "Battery Depleted";
+        warningBanner.classList.add("danger");
+      } else if (state.battery < 25) {
+        warningBanner.textContent = "Low Battery";
+        warningBanner.classList.add("danger");
+      } else if (avgWind > 7.2) {
+        warningBanner.textContent = "High Wind";
+        warningBanner.classList.add("danger");
+      } else if (!inRange && !state.allComplete) {
+        warningBanner.textContent = "Out of Range";
+        warningBanner.classList.add("warn");
+      } else {
+        warningBanner.textContent = "Nominal";
+      }
     }
 
     // Configuration puzzle check
-    const level = LEVELS[state.levelIndex];
     if (!state.allComplete && level) {
-      const inRange = avgWind >= level.targetMin && avgWind <= level.targetMax;
       if (inRange) {
         state.syncProgress = Math.min(1, state.syncProgress + dt / level.holdSeconds);
         if (windDisplay) windDisplay.classList.add("target-met");

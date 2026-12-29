@@ -15,13 +15,37 @@
   <main class="canvas-wrapper">
     <canvas id="game-canvas" aria-label="Geyser Anemometer simulation canvas"></canvas>
     <div class="hud" aria-live="polite">
-      <span id="fps-display">FPS: 0</span>
-      <span id="level-display">Level: 1/2</span>
-      <span id="angle-display">Rotor: 0°</span>
-      <span id="wind-display">Avg: 0.0 m/s</span>
-      <span id="target-display">Target: 4.8–5.8 m/s</span>
-      <span id="sync-display">Lock: 0%</span>
-      <span id="status-message">Q/E or Drag: Rotor | R: Reset</span>
+      <div class="hud-group">
+        <span id="fps-display">FPS: 0</span>
+        <span id="level-display">Level: 1/2</span>
+        <span id="angle-display">Rotor: 0°</span>
+        <span id="sync-display">Lock: 0%</span>
+      </div>
+
+      <div class="hud-group">
+        <div class="gauge">
+          <span class="gauge-label">Wind</span>
+          <div class="gauge-track">
+            <div id="wind-target-zone" class="gauge-target"></div>
+            <div id="wind-gauge-fill" class="gauge-fill"></div>
+          </div>
+          <span id="wind-display">0.0 m/s</span>
+        </div>
+
+        <div class="gauge">
+          <span class="gauge-label">Battery</span>
+          <div class="battery-shell">
+            <div id="battery-fill" class="battery-fill"></div>
+          </div>
+          <span id="battery-display">100%</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <span id="target-display">Target: 4.8–5.8 m/s</span>
+        <span id="warning-banner" class="warning-badge">Nominal</span>
+        <span id="status-message">Q/E or Drag: Rotor | R: Reset</span>
+      </div>
     </div>
   </main>
 
