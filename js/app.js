@@ -2,7 +2,38 @@
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
   const fpsDisplay = document.getElementById("fps-display");
+  const levelDisplay = document.getElementById("level-display");
   const angleDisplay = document.getElementById("angle-display");
+  const windDisplay = document.getElementById("wind-display");
+  const targetDisplay = document.getElementById("target-display");
+  const syncDisplay = document.getElementById("sync-display");
+  const statusMessage = document.getElementById("status-message");
+
+  const LEVELS = [
+    {
+      name: "Calm Basin",
+      targetMin: 4.8,
+      targetMax: 5.8,
+      holdSeconds: 2.0,
+      initialRotorDeg: 45,
+      towers: [
+        { xRatio: 0.14, mastHeight: 112, baseWind: 5.4, gustOffset: 0.3, label: "T1" },
+        { xRatio: 0.86, mastHeight: 126, baseWind: 6.4, gustOffset: 2.1, label: "T2" },
+      ],
+    },
+    {
+      name: "High-Pressure Ridge",
+      targetMin: 5.6,
+      targetMax: 6.6,
+      holdSeconds: 2.5,
+      initialRotorDeg: -45,
+      towers: [
+        { xRatio: 0.12, mastHeight: 118, baseWind: 7.2, gustOffset: 0.8, label: "T1" },
+        { xRatio: 0.32, mastHeight: 96, baseWind: 6.2, gustOffset: 1.9, label: "T2" },
+        { xRatio: 0.86, mastHeight: 132, baseWind: 7.8, gustOffset: 3.1, label: "T3" },
+      ],
+    },
+  ];
 
   const state = {
     width: 0,
@@ -28,8 +59,11 @@
       rotateLeft: false,
       rotateRight: false,
     },
-    rotorAngleDeg: 0,
+    rotorAngleDeg: 45,
     mouseDragging: false,
+    levelIndex: 0,
+    syncProgress: 0,
+    allComplete: false,
     player: {
       x: 180,
       y: 0,
@@ -183,11 +217,28 @@
     }
   }
 
+  function loadLevel(index) {
+    state.levelIndex = index;
+    state.syncProgress = 0;
+    state.allComplete = false;
+    const level = LEVELS[state.levelIndex];
+    state.rotorAngleDeg = level.initialRotorDeg;
+    state.towers = level.towers.map((cfg) => new AnemometerTower(cfg));
+
+    if (levelDisplay) {
+      levelDisplay.textContent = `Level: ${state.levelIndex + 1}/${LEVELS.length} (${level.name})`;
+    }
+    if (targetDisplay) {
+      targetDisplay.textContent = `Target: ${level.targetMin.toFixed(1)}–${level.targetMax.toFixed(1)} m/s`;
+    }
+    if (statusMessage) {
+      statusMessage.textContent = "Q/E or Drag: Rotor | R: Reset";
+      statusMessage.classList.remove("target-met");
+    }
+  }
+
   function initTowers() {
-    state.towers = [
-      new AnemometerTower({ xRatio: 0.14, mastHeight: 112, baseWind: 5.4, gustOffset: 0.3, label: "T1" }),
-      new AnemometerTower({ xRatio: 0.86, mastHeight: 126, baseWind: 6.8, gustOffset: 2.1, label: "T2" }),
-    ];
+    loadLevel(0);
   }
 
   const GRAVITY = 1050;
@@ -253,6 +304,8 @@
       state.keys.rotateLeft = true;
     } else if (e.code === "KeyE") {
       state.keys.rotateRight = true;
+    } else if (e.code === "KeyR") {
+      loadLevel(state.allComplete ? 0 : state.levelIndex);
     }
   }
 
@@ -435,8 +488,43 @@
       angleDisplay.textContent = `Rotor: ${Math.round(state.rotorAngleDeg)}°`;
     }
 
+    let totalWind = 0;
     for (const tower of state.towers) {
       tower.update(dt, state.elapsed, state.rotorAngleDeg);
+      totalWind += tower.windSpeed;
+    }
+    const avgWind = state.towers.length > 0 ? totalWind / state.towers.length : 0;
+
+    if (windDisplay) {
+      windDisplay.textContent = `Avg: ${avgWind.toFixed(2)} m/s`;
+    }
+
+    // Configuration puzzle check
+    const level = LEVELS[state.levelIndex];
+    if (!state.allComplete && level) {
+      const inRange = avgWind >= level.targetMin && avgWind <= level.targetMax;
+      if (inRange) {
+        state.syncProgress = Math.min(1, state.syncProgress + dt / level.holdSeconds);
+        if (windDisplay) windDisplay.classList.add("target-met");
+        if (state.syncProgress >= 1) {
+          if (state.levelIndex + 1 < LEVELS.length) {
+            loadLevel(state.levelIndex + 1);
+          } else {
+            state.allComplete = true;
+            if (statusMessage) {
+              statusMessage.textContent = "All levels calibrated! Press R to replay.";
+              statusMessage.classList.add("target-met");
+            }
+          }
+        }
+      } else {
+        state.syncProgress = Math.max(0, state.syncProgress - dt * 0.6);
+        if (windDisplay) windDisplay.classList.remove("target-met");
+      }
+    }
+
+    if (syncDisplay) {
+      syncDisplay.textContent = `Lock: ${Math.round(state.syncProgress * 100)}%`;
     }
 
     updatePlayer(dt);
