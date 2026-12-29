@@ -86,6 +86,12 @@
     battery: 100,
     battery2: 100,
     allComplete: false,
+    levelComplete: false,
+    objectives: {
+      selectedTower: false,
+      adjustedRotor: false,
+      calibrated: false,
+    },
     player: {
       x: 180,
       y: 0,
@@ -266,6 +272,12 @@
     state.battery = 100;
     state.battery2 = 100;
     state.allComplete = false;
+    state.levelComplete = false;
+    state.objectives = {
+      selectedTower: false,
+      adjustedRotor: false,
+      calibrated: false,
+    };
     const level = LEVELS[state.levelIndex];
     state.selectedTowerIndex = 0;
     state.rotorAngleDeg = level.initialRotorDeg;
@@ -372,6 +384,8 @@
       state.keys.rotateRight = true;
     } else if (e.code === "KeyR") {
       loadLevel(state.allComplete ? 0 : state.levelIndex);
+    } else if (e.code === "Enter" && state.levelComplete && !state.allComplete) {
+      loadLevel(state.levelIndex + 1);
     } else if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
       const p = state.player;
       if (p.dashCooldown <= 0 && p.dashTimer <= 0 && state.battery2 >= 35) {
@@ -386,6 +400,7 @@
       e.preventDefault();
       if (state.towers.length > 0) {
         state.selectedTowerIndex = (state.selectedTowerIndex + 1) % state.towers.length;
+        state.objectives.selectedTower = true;
         if (selectedDisplay) {
           selectedDisplay.textContent = `Tower: ${state.towers[state.selectedTowerIndex].label}`;
         }
@@ -394,6 +409,7 @@
       const idx = Number(e.code.slice(-1)) - 1;
       if (idx < state.towers.length) {
         state.selectedTowerIndex = idx;
+        state.objectives.selectedTower = true;
         if (selectedDisplay) {
           selectedDisplay.textContent = `Tower: ${state.towers[idx].label}`;
         }
@@ -429,6 +445,11 @@
   }
 
   function handlePointerDown(e) {
+    if (state.levelComplete && !state.allComplete) {
+      loadLevel(state.levelIndex + 1);
+      return;
+    }
+
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
@@ -441,6 +462,7 @@
       const topY = groundY - t.mastHeight - 24;
       if (Math.abs(px - tx) <= 38 && py >= topY && py <= groundY + 10) {
         state.selectedTowerIndex = i;
+        state.objectives.selectedTower = true;
         if (selectedDisplay) {
           selectedDisplay.textContent = `Tower: ${t.label}`;
         }
@@ -449,6 +471,7 @@
     }
 
     state.mouseDragging = true;
+    state.objectives.adjustedRotor = true;
     updateRotorFromPointer(e.clientX, e.clientY);
   }
 
@@ -714,9 +737,11 @@
     if (activeTower) {
       if (state.keys.rotateLeft) {
         activeTower.rotorAngleDeg = Math.max(-60, activeTower.rotorAngleDeg - rotateSpeed * dt);
+        state.objectives.adjustedRotor = true;
       }
       if (state.keys.rotateRight) {
         activeTower.rotorAngleDeg = Math.min(60, activeTower.rotorAngleDeg + rotateSpeed * dt);
+        state.objectives.adjustedRotor = true;
       }
       state.rotorAngleDeg = activeTower.rotorAngleDeg;
     }
@@ -800,13 +825,18 @@
     }
 
     // Configuration puzzle check
-    if (!state.allComplete && level) {
+    if (!state.allComplete && !state.levelComplete && level) {
       if (inRange) {
         state.syncProgress = Math.min(1, state.syncProgress + dt / level.holdSeconds);
         if (windDisplay) windDisplay.classList.add("target-met");
         if (state.syncProgress >= 1) {
+          state.objectives.calibrated = true;
           if (state.levelIndex + 1 < LEVELS.length) {
-            loadLevel(state.levelIndex + 1);
+            state.levelComplete = true;
+            if (statusMessage) {
+              statusMessage.textContent = "Level complete! Press Enter or Click to continue.";
+              statusMessage.classList.add("target-met");
+            }
           } else {
             state.allComplete = true;
             if (statusMessage) {
@@ -1068,10 +1098,43 @@
 
   function drawTutorialOverlay(width) {
     const level = LEVELS[state.levelIndex];
-    if (!level || !level.tutorial || state.allComplete) return;
+    if (!level) return;
 
-    const lines = level.tutorial;
-    const boxW = Math.min(480, width - 32);
+    if (state.levelComplete && !state.allComplete) {
+      const boxW = Math.min(380, width - 32);
+      const boxH = 88;
+      const boxX = (width - boxW) / 2;
+      const boxY = state.height * 0.32;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.strokeStyle = "#4ade80";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#4ade80";
+      ctx.font = "bold 18px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`Level ${state.levelIndex + 1} Complete!`, width / 2, boxY + 32);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.fillText("Press Enter or Click to start Level 2 →", width / 2, boxY + 60);
+      ctx.restore();
+      return;
+    }
+
+    if (!level.tutorial || state.allComplete) return;
+
+    const lines = [
+      ...level.tutorial,
+      `${state.objectives.selectedTower ? "✓" : "○"} Select a tower   ${state.objectives.adjustedRotor ? "✓" : "○"} Adjust rotor   ${state.objectives.calibrated ? "✓" : "○"} Lock wind target`,
+    ];
+    const boxW = Math.min(500, width - 32);
     const lineH = 18;
     const boxH = lines.length * lineH + 18;
     const boxX = (width - boxW) / 2;
@@ -1086,11 +1149,11 @@
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = "#e2e8f0";
     ctx.font = "12px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (let i = 0; i < lines.length; i += 1) {
+      ctx.fillStyle = i === lines.length - 1 ? "#7dd3fc" : "#e2e8f0";
       ctx.fillText(lines[i], width / 2, boxY + 14 + i * lineH + 4);
     }
     ctx.restore();
