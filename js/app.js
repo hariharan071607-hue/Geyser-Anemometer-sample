@@ -24,6 +24,57 @@
   const btnPause = document.getElementById("btn-pause");
   const btnRestart = document.getElementById("btn-restart");
   const btnMenu = document.getElementById("btn-menu");
+  const btnMute = document.getElementById("btn-mute");
+
+  // Procedural Web Audio sound effects (no external assets required)
+  const SFX = {
+    ctx: null,
+    muted: false,
+    ensure() {
+      if (this.muted) return null;
+      if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    },
+    tone(freqStart, freqEnd, duration, type = "sine", gainVal = 0.08) {
+      const ac = this.ensure();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    },
+    jump() {
+      this.tone(240, 520, 0.14, "sine", 0.07);
+    },
+    dash() {
+      this.tone(480, 120, 0.16, "triangle", 0.09);
+    },
+    select() {
+      this.tone(620, 740, 0.06, "square", 0.03);
+    },
+    hazard() {
+      this.tone(180, 90, 0.2, "sawtooth", 0.06);
+    },
+    complete() {
+      this.tone(523, 523, 0.12, "triangle", 0.08);
+      setTimeout(() => this.tone(659, 659, 0.12, "triangle", 0.08), 110);
+      setTimeout(() => this.tone(784, 1046, 0.26, "triangle", 0.09), 220);
+    },
+  };
 
   function syncMenuVisibility() {
     if (mainMenu) {
@@ -83,6 +134,7 @@
     steamParticles: [],
     eruptionCycle: 0,
     eruptionPhase: "calm", // "calm" | "rumble" | "erupt"
+    shakeIntensity: 0,
     hazardText: "",
     hazardTimer: 0,
     clouds: [
@@ -459,6 +511,7 @@
         p.dashDir = state.keys.left ? -1 : state.keys.right ? 1 : p.facing;
         p.facing = p.dashDir;
         p.vy = 0;
+        SFX.dash();
       }
     } else if (e.code === "Tab") {
       e.preventDefault();
@@ -677,6 +730,7 @@
       if (state.keys.jump && p.grounded) {
         p.vy = -p.jumpForce;
         p.grounded = false;
+        SFX.jump();
       }
 
       // Gravity
@@ -765,6 +819,7 @@
         state.battery = Math.max(0, state.battery - 18 * dt);
         state.hazardText = "Steam Blast!";
         state.hazardTimer = 1.0;
+        SFX.hazard();
       }
     }
 
@@ -814,10 +869,13 @@
     state.eruptionCycle = (state.eruptionCycle + dt) % CYCLE_DURATION;
     if (state.eruptionCycle < 7) {
       state.eruptionPhase = "calm";
+      state.shakeIntensity = Math.max(0, state.shakeIntensity - dt * 8);
     } else if (state.eruptionCycle < 9) {
       state.eruptionPhase = "rumble";
+      state.shakeIntensity = 1.5;
     } else {
       state.eruptionPhase = "erupt";
+      state.shakeIntensity = 3.5;
     }
 
     // Emit steam according to eruption phase
@@ -968,6 +1026,7 @@
         if (windDisplay) windDisplay.classList.add("target-met");
         if (state.syncProgress >= 1) {
           state.objectives.calibrated = true;
+          SFX.complete();
           if (state.levelIndex + 1 < LEVELS.length) {
             state.levelComplete = true;
             state.mode = "level_complete";
@@ -1348,6 +1407,13 @@
   function render() {
     const { width, height } = state;
 
+    ctx.save();
+    if (state.mode === "playing" && state.shakeIntensity > 0) {
+      const sx = (Math.random() - 0.5) * state.shakeIntensity * 2;
+      const sy = (Math.random() - 0.5) * state.shakeIntensity * 2;
+      ctx.translate(sx, sy);
+    }
+
     drawSky(width, height);
     drawClouds(width, height);
     drawMountains(width, height);
@@ -1357,6 +1423,8 @@
       state.towers[i].draw(ctx, width, getGroundY(), i === state.selectedTowerIndex);
     }
     drawPlayer();
+    ctx.restore();
+
     drawTutorialOverlay(width);
   }
 
@@ -1435,6 +1503,12 @@
       btnMenu.addEventListener("click", () => {
         state.mode = "title";
         syncMenuVisibility();
+      });
+    }
+    if (btnMute) {
+      btnMute.addEventListener("click", () => {
+        SFX.muted = !SFX.muted;
+        btnMute.textContent = SFX.muted ? "Sound: Off" : "Sound: On";
       });
     }
 
