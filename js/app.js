@@ -56,6 +56,8 @@
     rafId: null,
     steamTimer: 0,
     steamParticles: [],
+    eruptionCycle: 0,
+    eruptionPhase: "calm", // "calm" | "rumble" | "erupt"
     clouds: [
       { x: 0.15, y: 0.16, scale: 1.0, speed: 0.008 },
       { x: 0.52, y: 0.11, scale: 1.3, speed: 0.006 },
@@ -442,10 +444,41 @@
     state.mouseDragging = false;
   }
 
-  function spawnSteam() {
+  function spawnSteam(phase = "calm") {
     const { width, height } = state;
     const ventX = width * 0.5;
     const ventY = height * 0.72;
+
+    if (phase === "erupt") {
+      // Dense high-velocity geyser plume + water spray
+      state.steamParticles.push({
+        x: ventX + (Math.random() - 0.5) * 20,
+        y: ventY - 12,
+        vx: (Math.random() - 0.5) * 55,
+        vy: -(240 + Math.random() * 140),
+        radius: 12 + Math.random() * 14,
+        alpha: 0.55 + Math.random() * 0.25,
+        life: 0,
+        maxLife: 1.6 + Math.random() * 0.9,
+        color: Math.random() < 0.28 ? "45, 212, 191" : "241, 245, 249",
+      });
+      return;
+    }
+
+    if (phase === "rumble") {
+      state.steamParticles.push({
+        x: ventX + (Math.random() - 0.5) * 28,
+        y: ventY - 6,
+        vx: (Math.random() - 0.5) * 32,
+        vy: -(75 + Math.random() * 45),
+        radius: 11 + Math.random() * 10,
+        alpha: 0.38 + Math.random() * 0.18,
+        life: 0,
+        maxLife: 2.0 + Math.random() * 1.0,
+        color: "226, 232, 240",
+      });
+      return;
+    }
 
     state.steamParticles.push({
       x: ventX + (Math.random() - 0.5) * 26,
@@ -456,6 +489,7 @@
       alpha: 0.28 + Math.random() * 0.18,
       life: 0,
       maxLife: 2.8 + Math.random() * 1.8,
+      color: "241, 245, 249",
     });
   }
 
@@ -577,11 +611,29 @@
       }
     }
 
-    // Emit ambient steam from the geyser vent
+    // Timed geyser eruption cycle: calm (7s) -> rumble (2s) -> erupt (3s)
+    const CYCLE_DURATION = 12;
+    state.eruptionCycle = (state.eruptionCycle + dt) % CYCLE_DURATION;
+    if (state.eruptionCycle < 7) {
+      state.eruptionPhase = "calm";
+    } else if (state.eruptionCycle < 9) {
+      state.eruptionPhase = "rumble";
+    } else {
+      state.eruptionPhase = "erupt";
+    }
+
+    // Emit steam according to eruption phase
     state.steamTimer += dt;
-    if (state.steamTimer >= 0.16) {
+    const emitInterval =
+      state.eruptionPhase === "erupt" ? 0.03 :
+      state.eruptionPhase === "rumble" ? 0.09 : 0.16;
+
+    if (state.steamTimer >= emitInterval) {
       state.steamTimer = 0;
-      spawnSteam();
+      spawnSteam(state.eruptionPhase);
+      if (state.eruptionPhase === "erupt") {
+        spawnSteam("erupt");
+      }
     }
 
     for (let i = state.steamParticles.length - 1; i >= 0; i -= 1) {
@@ -664,6 +716,12 @@
       if (state.battery <= 0) {
         warningBanner.textContent = "Battery Depleted";
         warningBanner.classList.add("danger");
+      } else if (state.eruptionPhase === "erupt") {
+        warningBanner.textContent = "Geyser Erupting!";
+        warningBanner.classList.add("danger");
+      } else if (state.eruptionPhase === "rumble") {
+        warningBanner.textContent = "Vent Rumbling";
+        warningBanner.classList.add("warn");
       } else if (state.battery < 25) {
         warningBanner.textContent = "Low Battery";
         warningBanner.classList.add("danger");
@@ -849,7 +907,7 @@
     for (const p of state.steamParticles) {
       const progress = p.life / p.maxLife;
       const fade = (1 - progress) * p.alpha;
-      ctx.fillStyle = `rgba(241, 245, 249, ${fade.toFixed(3)})`;
+      ctx.fillStyle = `rgba(${p.color || "241, 245, 249"}, ${fade.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
       ctx.fill();
