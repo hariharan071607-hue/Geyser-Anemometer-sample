@@ -58,6 +58,8 @@
     steamParticles: [],
     eruptionCycle: 0,
     eruptionPhase: "calm", // "calm" | "rumble" | "erupt"
+    hazardText: "",
+    hazardTimer: 0,
     clouds: [
       { x: 0.15, y: 0.16, scale: 1.0, speed: 0.008 },
       { x: 0.52, y: 0.11, scale: 1.3, speed: 0.006 },
@@ -305,6 +307,15 @@
       top: baseY - 28,
       baseY,
     };
+  }
+
+  function getPlatforms() {
+    const w = state.width;
+    const groundY = getGroundY();
+    return [
+      { x: w * 0.24, y: groundY - 76, width: 110, height: 14 },
+      { x: w * 0.68, y: groundY - 88, width: 116, height: 14 },
+    ];
   }
 
   function resizeCanvas() {
@@ -565,7 +576,7 @@
       p.x = state.width - halfW;
     }
 
-    // Vertical movement & landing collision
+    // Vertical movement & landing collision (cone, platforms, ground)
     const prevY = p.y;
     p.y += p.vy * dt;
     p.grounded = false;
@@ -575,10 +586,53 @@
       p.y = cone.top;
       p.vy = 0;
       p.grounded = true;
-    } else if (p.y >= groundY) {
-      p.y = groundY;
-      p.vy = 0;
-      p.grounded = true;
+    } else {
+      let landedOnPlatform = false;
+      for (const plat of getPlatforms()) {
+        const onPlatX = p.x + halfW > plat.x && p.x - halfW < plat.x + plat.width;
+        if (onPlatX && prevY <= plat.y + 6 && p.y >= plat.y && p.vy >= 0) {
+          p.y = plat.y;
+          p.vy = 0;
+          p.grounded = true;
+          landedOnPlatform = true;
+          break;
+        }
+      }
+      if (!landedOnPlatform && p.y >= groundY) {
+        p.y = groundY;
+        p.vy = 0;
+        p.grounded = true;
+      }
+    }
+
+    // Environmental hazards
+    if (state.hazardTimer > 0) {
+      state.hazardTimer = Math.max(0, state.hazardTimer - dt);
+      if (state.hazardTimer === 0) state.hazardText = "";
+    }
+
+    // 1. Erupting geyser steam column knockback
+    if (state.eruptionPhase === "erupt") {
+      const ventX = state.width * 0.5;
+      if (Math.abs(p.x - ventX) < 34 && p.y <= cone.top + 10) {
+        p.vy = -380;
+        p.vx = p.x < ventX ? -240 : 240;
+        p.grounded = false;
+        state.battery = Math.max(0, state.battery - 18 * dt);
+        state.hazardText = "Steam Blast!";
+        state.hazardTimer = 1.0;
+      }
+    }
+
+    // 2. Boiling turquoise hot pool edge hazard
+    const poolCx = state.width * 0.5;
+    const poolRx = Math.min(state.width * 0.22, 180) - 18;
+    if (p.grounded && p.y >= groundY - 2 && Math.abs(p.x - poolCx) < poolRx && Math.abs(p.x - poolCx) > 48) {
+      p.vy = -210;
+      p.grounded = false;
+      state.battery = Math.max(0, state.battery - 12 * dt);
+      state.hazardText = "Boiling Pool!";
+      state.hazardTimer = 0.8;
     }
 
     // Animation phase
@@ -713,7 +767,10 @@
     const inRange = level ? avgWind >= level.targetMin && avgWind <= level.targetMax : false;
     if (warningBanner) {
       warningBanner.classList.remove("warn", "danger");
-      if (state.battery <= 0) {
+      if (state.hazardText) {
+        warningBanner.textContent = state.hazardText;
+        warningBanner.classList.add("danger");
+      } else if (state.battery <= 0) {
         warningBanner.textContent = "Battery Depleted";
         warningBanner.classList.add("danger");
       } else if (state.eruptionPhase === "erupt") {
@@ -888,6 +945,16 @@
     ctx.beginPath();
     ctx.ellipse(cx, groundTop - 16, 18, 6, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Elevated geothermal rock platforms
+    for (const plat of getPlatforms()) {
+      ctx.fillStyle = "#5c4d3e";
+      ctx.beginPath();
+      ctx.roundRect(plat.x, plat.y, plat.width, plat.height, 6);
+      ctx.fill();
+      ctx.fillStyle = "#b4976a";
+      ctx.fillRect(plat.x + 6, plat.y, plat.width - 12, 4);
+    }
 
     const rocks = [
       { x: 0.14, y: 0.82, rx: 22, ry: 12 },
