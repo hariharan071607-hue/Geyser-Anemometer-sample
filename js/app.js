@@ -47,6 +47,17 @@
     towers: [],
   };
 
+  function calculateWindSpeed({ baseWind, elapsed, gustOffset, rotorAngleDeg }) {
+    // Deterministic multi-harmonic gust model
+    const primaryGust = Math.sin(elapsed * 1.1 + gustOffset) * 2.2;
+    const secondaryGust = Math.sin(elapsed * 2.7 + gustOffset * 1.7) * 0.9;
+    const rawSpeed = Math.max(0.5, baseWind + primaryGust + secondaryGust);
+
+    // Effective wind speed responds deterministically to rotor angle alignment
+    const alignment = Math.max(0.25, Math.abs(Math.cos((rotorAngleDeg * Math.PI) / 180)));
+    return Number((rawSpeed * alignment).toFixed(2));
+  }
+
   class AnemometerTower {
     constructor({ xRatio, mastHeight = 110, baseWind = 6, gustOffset = 0, label = "A" }) {
       this.xRatio = xRatio;
@@ -55,14 +66,17 @@
       this.gustOffset = gustOffset;
       this.label = label;
       this.windSpeed = baseWind;
-      this.angle = Math.random() * Math.PI * 2;
+      this.angle = gustOffset;
     }
 
-    update(dt, elapsed) {
-      const gust = Math.sin(elapsed * 1.1 + this.gustOffset) * 2.2
-        + Math.sin(elapsed * 2.7 + this.gustOffset * 1.7) * 0.9;
-      this.windSpeed = Math.max(0.5, this.baseWind + gust);
-      // Spin cups proportionally to wind speed
+    update(dt, elapsed, rotorAngleDeg) {
+      this.windSpeed = calculateWindSpeed({
+        baseWind: this.baseWind,
+        elapsed,
+        gustOffset: this.gustOffset,
+        rotorAngleDeg,
+      });
+      // Spin cups proportionally to deterministic effective wind speed
       this.angle += this.windSpeed * 0.95 * dt;
     }
 
@@ -422,7 +436,7 @@
     }
 
     for (const tower of state.towers) {
-      tower.update(dt, state.elapsed);
+      tower.update(dt, state.elapsed, state.rotorAngleDeg);
     }
 
     updatePlayer(dt);
