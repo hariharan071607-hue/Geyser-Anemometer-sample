@@ -2,6 +2,7 @@
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
   const fpsDisplay = document.getElementById("fps-display");
+  const angleDisplay = document.getElementById("angle-display");
 
   const state = {
     width: 0,
@@ -24,7 +25,11 @@
       left: false,
       right: false,
       jump: false,
+      rotateLeft: false,
+      rotateRight: false,
     },
+    rotorAngleDeg: 0,
+    mouseDragging: false,
     player: {
       x: 180,
       y: 0,
@@ -93,26 +98,30 @@
         ctx.stroke();
       }
 
-      // Cross-arm & vane
+      // Cross-arm & vane (tilts with manual rotor angle control)
+      ctx.save();
+      ctx.translate(x, topY + 6);
+      ctx.rotate((state.rotorAngleDeg * Math.PI) / 180);
+
       ctx.strokeStyle = "#e2e8f0";
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(x - 18, topY + 6);
-      ctx.lineTo(x + 18, topY + 6);
+      ctx.moveTo(-18, 0);
+      ctx.lineTo(18, 0);
       ctx.stroke();
 
       // Wind vane tail fin
       ctx.fillStyle = "#f97316";
       ctx.beginPath();
-      ctx.moveTo(x + 14, topY + 6);
-      ctx.lineTo(x + 24, topY + 1);
-      ctx.lineTo(x + 24, topY + 11);
+      ctx.moveTo(14, 0);
+      ctx.lineTo(24, -5);
+      ctx.lineTo(24, 5);
       ctx.closePath();
       ctx.fill();
 
       // Spinning 3-cup rotor head
-      const rotorX = x;
-      const rotorY = topY - 4;
+      const rotorX = 0;
+      const rotorY = -10;
       const armLen = 15;
 
       for (let i = 0; i < 3; i += 1) {
@@ -139,6 +148,8 @@
       ctx.beginPath();
       ctx.arc(rotorX, rotorY, 3.5, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.restore();
 
       // Readout badge
       const badgeW = 62;
@@ -224,6 +235,10 @@
       if (e.code === "Space" || e.code === "ArrowUp") {
         e.preventDefault();
       }
+    } else if (e.code === "KeyQ") {
+      state.keys.rotateLeft = true;
+    } else if (e.code === "KeyE") {
+      state.keys.rotateRight = true;
     }
   }
 
@@ -234,7 +249,35 @@
       state.keys.right = false;
     } else if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
       state.keys.jump = false;
+    } else if (e.code === "KeyQ") {
+      state.keys.rotateLeft = false;
+    } else if (e.code === "KeyE") {
+      state.keys.rotateRight = false;
     }
+  }
+
+  function updateRotorFromPointer(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    const centerX = state.width * 0.5;
+    const centerY = getGroundY() - 110;
+    const deg = (Math.atan2(py - centerY, px - centerX) * 180) / Math.PI;
+    state.rotorAngleDeg = Math.max(-60, Math.min(60, deg));
+  }
+
+  function handlePointerDown(e) {
+    state.mouseDragging = true;
+    updateRotorFromPointer(e.clientX, e.clientY);
+  }
+
+  function handlePointerMove(e) {
+    if (!state.mouseDragging) return;
+    updateRotorFromPointer(e.clientX, e.clientY);
+  }
+
+  function handlePointerUp() {
+    state.mouseDragging = false;
   }
 
   function spawnSteam() {
@@ -364,6 +407,18 @@
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.radius += 14 * dt;
+    }
+
+    // Manual rotor angle keyboard control
+    const rotateSpeed = 90;
+    if (state.keys.rotateLeft) {
+      state.rotorAngleDeg = Math.max(-60, state.rotorAngleDeg - rotateSpeed * dt);
+    }
+    if (state.keys.rotateRight) {
+      state.rotorAngleDeg = Math.min(60, state.rotorAngleDeg + rotateSpeed * dt);
+    }
+    if (angleDisplay) {
+      angleDisplay.textContent = `Rotor: ${Math.round(state.rotorAngleDeg)}°`;
     }
 
     for (const tower of state.towers) {
@@ -632,5 +687,8 @@
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
+  canvas.addEventListener("pointerdown", handlePointerDown);
+  window.addEventListener("pointermove", handlePointerMove);
+  window.addEventListener("pointerup", handlePointerUp);
   document.addEventListener("DOMContentLoaded", start);
 })();
