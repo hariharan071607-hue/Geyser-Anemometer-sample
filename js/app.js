@@ -5,6 +5,7 @@
   const levelDisplay = document.getElementById("level-display");
   const selectedDisplay = document.getElementById("selected-display");
   const angleDisplay = document.getElementById("angle-display");
+  const dashDisplay = document.getElementById("dash-display");
   const windDisplay = document.getElementById("wind-display");
   const windGaugeFill = document.getElementById("wind-gauge-fill");
   const windTargetZone = document.getElementById("wind-target-zone");
@@ -85,6 +86,10 @@
       grounded: false,
       walkPhase: 0,
       initialized: false,
+      dashTimer: 0,
+      dashCooldown: 0,
+      dashDir: 1,
+      dashTrail: [],
     },
     towers: [],
   };
@@ -344,6 +349,15 @@
       state.keys.rotateRight = true;
     } else if (e.code === "KeyR") {
       loadLevel(state.allComplete ? 0 : state.levelIndex);
+    } else if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+      const p = state.player;
+      if (p.dashCooldown <= 0 && p.dashTimer <= 0) {
+        p.dashTimer = 0.16;
+        p.dashCooldown = 1.2;
+        p.dashDir = state.keys.left ? -1 : state.keys.right ? 1 : p.facing;
+        p.facing = p.dashDir;
+        p.vy = 0;
+      }
     } else if (e.code === "Tab") {
       e.preventDefault();
       if (state.towers.length > 0) {
@@ -445,24 +459,49 @@
     const groundY = getGroundY();
     const cone = getConeBounds();
 
-    // Horizontal input
-    let moveDir = 0;
-    if (state.keys.left) moveDir -= 1;
-    if (state.keys.right) moveDir += 1;
-
-    p.vx = moveDir * p.speed;
-    if (moveDir !== 0) {
-      p.facing = moveDir;
+    // Horizontal input & dash mechanic
+    if (p.dashCooldown > 0) {
+      p.dashCooldown = Math.max(0, p.dashCooldown - dt);
     }
 
-    // Jump
-    if (state.keys.jump && p.grounded) {
-      p.vy = -p.jumpForce;
-      p.grounded = false;
+    if (p.dashTimer > 0) {
+      p.dashTimer = Math.max(0, p.dashTimer - dt);
+      p.vx = p.dashDir * 620;
+      p.vy = 0;
+      p.dashTrail.push({ x: p.x, y: p.y, facing: p.facing, alpha: 0.45 });
+    } else {
+      let moveDir = 0;
+      if (state.keys.left) moveDir -= 1;
+      if (state.keys.right) moveDir += 1;
+
+      p.vx = moveDir * p.speed;
+      if (moveDir !== 0) {
+        p.facing = moveDir;
+      }
+
+      // Jump
+      if (state.keys.jump && p.grounded) {
+        p.vy = -p.jumpForce;
+        p.grounded = false;
+      }
+
+      // Gravity
+      p.vy += GRAVITY * dt;
     }
 
-    // Gravity
-    p.vy += GRAVITY * dt;
+    // Fade dash afterimages
+    for (let i = p.dashTrail.length - 1; i >= 0; i -= 1) {
+      p.dashTrail[i].alpha -= dt * 2.4;
+      if (p.dashTrail[i].alpha <= 0) {
+        p.dashTrail.splice(i, 1);
+      }
+    }
+
+    if (dashDisplay) {
+      dashDisplay.textContent = p.dashCooldown > 0
+        ? `Dash: ${p.dashCooldown.toFixed(1)}s`
+        : "Dash: Ready";
+    }
 
     // Horizontal movement & geyser cone side collision
     const prevX = p.x;
@@ -806,6 +845,17 @@
     const isMoving = p.grounded && Math.abs(p.vx) > 1;
     const swing = isMoving ? Math.sin(p.walkPhase) * 8 : 0;
     const idleBob = p.grounded && !isMoving ? Math.sin(state.elapsed * 3) * 1.5 : 0;
+
+    // Dash afterimage trail
+    for (const ghost of p.dashTrail) {
+      ctx.save();
+      ctx.globalAlpha = ghost.alpha;
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.roundRect(ghost.x - 10, ghost.y - 34, 20, 26, 6);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Ground shadow
     const shadowScale = Math.max(0.45, 1 - (getGroundY() - p.y) / 140);
