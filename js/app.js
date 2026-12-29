@@ -42,10 +42,12 @@
       targetMax: 6.6,
       holdSeconds: 2.5,
       initialRotorDeg: -45,
+      splitLane: true,
       towers: [
-        { xRatio: 0.12, mastHeight: 118, baseWind: 7.2, gustOffset: 0.8, label: "T1" },
-        { xRatio: 0.32, mastHeight: 96, baseWind: 6.2, gustOffset: 1.9, label: "T2" },
-        { xRatio: 0.86, mastHeight: 132, baseWind: 7.8, gustOffset: 3.1, label: "T3" },
+        { xRatio: 0.11, mastHeight: 118, baseWind: 7.4, gustOffset: 0.6, label: "T1" },
+        { xRatio: 0.28, mastHeight: 158, baseWind: 8.1, gustOffset: 1.7, label: "T2" },
+        { xRatio: 0.72, mastHeight: 158, baseWind: 7.9, gustOffset: 2.6, label: "T3" },
+        { xRatio: 0.89, mastHeight: 126, baseWind: 6.8, gustOffset: 3.4, label: "T4" },
       ],
     },
   ];
@@ -330,6 +332,18 @@
   function getPlatforms() {
     const w = state.width;
     const groundY = getGroundY();
+    const level = LEVELS[state.levelIndex];
+
+    if (level && level.splitLane) {
+      // Split-lane environment: lower stepping ledges + upper left/right ridge lanes
+      return [
+        { x: w * 0.16, y: groundY - 64, width: 88, height: 14 },
+        { x: w * 0.76, y: groundY - 64, width: 88, height: 14 },
+        { x: w * 0.18, y: groundY - 126, width: w * 0.22, height: 16 },
+        { x: w * 0.60, y: groundY - 126, width: w * 0.22, height: 16 },
+      ];
+    }
+
     return [
       { x: w * 0.24, y: groundY - 76, width: 110, height: 14 },
       { x: w * 0.68, y: groundY - 88, width: 116, height: 14 },
@@ -405,7 +419,12 @@
           selectedDisplay.textContent = `Tower: ${state.towers[state.selectedTowerIndex].label}`;
         }
       }
-    } else if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") {
+    } else if (
+      e.code === "Digit1" ||
+      e.code === "Digit2" ||
+      e.code === "Digit3" ||
+      e.code === "Digit4"
+    ) {
       const idx = Number(e.code.slice(-1)) - 1;
       if (idx < state.towers.length) {
         state.selectedTowerIndex = idx;
