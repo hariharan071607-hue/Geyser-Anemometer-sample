@@ -40,6 +40,7 @@
       name: "High-Pressure Ridge",
       targetMin: 5.6,
       targetMax: 6.6,
+      maxSpread: 1.8,
       holdSeconds: 2.5,
       initialRotorDeg: -45,
       splitLane: true,
@@ -769,11 +770,17 @@
     }
 
     let totalWind = 0;
+    let minWind = Infinity;
+    let maxWind = -Infinity;
     for (const tower of state.towers) {
       tower.update(dt, state.elapsed);
       totalWind += tower.windSpeed;
+      if (tower.windSpeed < minWind) minWind = tower.windSpeed;
+      if (tower.windSpeed > maxWind) maxWind = tower.windSpeed;
     }
     const avgWind = state.towers.length > 0 ? totalWind / state.towers.length : 0;
+    const windSpread = state.towers.length > 1 ? maxWind - minWind : 0;
+    state.windSpread = windSpread;
 
     if (windDisplay) {
       windDisplay.textContent = `${avgWind.toFixed(2)} m/s`;
@@ -814,7 +821,10 @@
 
     // Warnings indicator
     const level = LEVELS[state.levelIndex];
-    const inRange = level ? avgWind >= level.targetMin && avgWind <= level.targetMax : false;
+    const spreadOk = !level || !level.maxSpread || windSpread <= level.maxSpread;
+    const inRange = level
+      ? avgWind >= level.targetMin && avgWind <= level.targetMax && spreadOk
+      : false;
     if (warningBanner) {
       warningBanner.classList.remove("warn", "danger");
       if (state.hazardText) {
@@ -835,6 +845,9 @@
       } else if (avgWind > 7.2) {
         warningBanner.textContent = "High Wind";
         warningBanner.classList.add("danger");
+      } else if (!spreadOk && !state.allComplete) {
+        warningBanner.textContent = `Imbalanced (${windSpread.toFixed(1)}>${level.maxSpread.toFixed(1)})`;
+        warningBanner.classList.add("warn");
       } else if (!inRange && !state.allComplete) {
         warningBanner.textContent = "Out of Range";
         warningBanner.classList.add("warn");
