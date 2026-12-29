@@ -20,7 +20,43 @@
       { x: 0.52, y: 0.11, scale: 1.3, speed: 0.006 },
       { x: 0.84, y: 0.21, scale: 0.85, speed: 0.01 },
     ],
+    keys: {
+      left: false,
+      right: false,
+      jump: false,
+    },
+    player: {
+      x: 180,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      width: 26,
+      height: 46,
+      speed: 220,
+      jumpForce: 430,
+      facing: 1,
+      grounded: false,
+      walkPhase: 0,
+      initialized: false,
+    },
   };
+
+  const GRAVITY = 1050;
+
+  function getGroundY() {
+    return state.height * 0.72 + 10;
+  }
+
+  function getConeBounds() {
+    const cx = state.width * 0.5;
+    const baseY = getGroundY();
+    return {
+      left: cx - 50,
+      right: cx + 50,
+      top: baseY - 28,
+      baseY,
+    };
+  }
 
   function resizeCanvas() {
     const parent = canvas.parentElement;
@@ -35,6 +71,46 @@
     canvas.height = Math.floor(state.height * state.dpr);
 
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+    const groundY = getGroundY();
+    if (!state.player.initialized) {
+      state.player.x = state.width * 0.22;
+      state.player.y = groundY;
+      state.player.initialized = true;
+    } else {
+      state.player.x = Math.min(
+        Math.max(state.player.x, state.player.width / 2),
+        state.width - state.player.width / 2
+      );
+      if (state.player.y > groundY) {
+        state.player.y = groundY;
+        state.player.vy = 0;
+        state.player.grounded = true;
+      }
+    }
+  }
+
+  function handleKeyDown(e) {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") {
+      state.keys.left = true;
+    } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+      state.keys.right = true;
+    } else if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
+      state.keys.jump = true;
+      if (e.code === "Space" || e.code === "ArrowUp") {
+        e.preventDefault();
+      }
+    }
+  }
+
+  function handleKeyUp(e) {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") {
+      state.keys.left = false;
+    } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+      state.keys.right = false;
+    } else if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
+      state.keys.jump = false;
+    }
   }
 
   function spawnSteam() {
@@ -52,6 +128,77 @@
       life: 0,
       maxLife: 2.8 + Math.random() * 1.8,
     });
+  }
+
+  function updatePlayer(dt) {
+    const p = state.player;
+    const groundY = getGroundY();
+    const cone = getConeBounds();
+
+    // Horizontal input
+    let moveDir = 0;
+    if (state.keys.left) moveDir -= 1;
+    if (state.keys.right) moveDir += 1;
+
+    p.vx = moveDir * p.speed;
+    if (moveDir !== 0) {
+      p.facing = moveDir;
+    }
+
+    // Jump
+    if (state.keys.jump && p.grounded) {
+      p.vy = -p.jumpForce;
+      p.grounded = false;
+    }
+
+    // Gravity
+    p.vy += GRAVITY * dt;
+
+    // Horizontal movement & geyser cone side collision
+    const prevX = p.x;
+    p.x += p.vx * dt;
+
+    const halfW = p.width / 2;
+    const overlapsConeX = p.x + halfW > cone.left && p.x - halfW < cone.right;
+    const belowConeTop = p.y > cone.top + 6;
+    if (overlapsConeX && belowConeTop) {
+      if (prevX < cone.left) {
+        p.x = cone.left - halfW;
+      } else if (prevX > cone.right) {
+        p.x = cone.right + halfW;
+      }
+      p.vx = 0;
+    }
+
+    // Canvas edge collision
+    if (p.x - halfW < 0) {
+      p.x = halfW;
+    } else if (p.x + halfW > state.width) {
+      p.x = state.width - halfW;
+    }
+
+    // Vertical movement & landing collision
+    const prevY = p.y;
+    p.y += p.vy * dt;
+    p.grounded = false;
+
+    const onConeX = p.x + halfW > cone.left + 4 && p.x - halfW < cone.right - 4;
+    if (onConeX && prevY <= cone.top + 6 && p.y >= cone.top && p.vy >= 0) {
+      p.y = cone.top;
+      p.vy = 0;
+      p.grounded = true;
+    } else if (p.y >= groundY) {
+      p.y = groundY;
+      p.vy = 0;
+      p.grounded = true;
+    }
+
+    // Animation phase
+    if (p.grounded && Math.abs(p.vx) > 1) {
+      p.walkPhase += dt * 11;
+    } else if (p.grounded) {
+      p.walkPhase = 0;
+    }
   }
 
   function update(dt) {
@@ -94,6 +241,8 @@
       p.y += p.vy * dt;
       p.radius += 14 * dt;
     }
+
+    updatePlayer(dt);
   }
 
   function drawSky(width, height) {
@@ -107,7 +256,14 @@
     // Low warm sun glow
     const sunX = width * 0.76;
     const sunY = height * 0.28;
-    const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, Math.min(width, height) * 0.26);
+    const sunGlow = ctx.createRadialGradient(
+      sunX,
+      sunY,
+      8,
+      sunX,
+      sunY,
+      Math.min(width, height) * 0.26
+    );
     sunGlow.addColorStop(0, "rgba(255, 244, 214, 0.95)");
     sunGlow.addColorStop(0.2, "rgba(255, 224, 150, 0.45)");
     sunGlow.addColorStop(1, "rgba(255, 224, 150, 0)");
@@ -133,7 +289,6 @@
   }
 
   function drawMountains(width, height) {
-    // Far ridge
     ctx.fillStyle = "#3f586e";
     ctx.beginPath();
     ctx.moveTo(0, height * 0.68);
@@ -148,7 +303,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Closer geothermal ridge
     ctx.fillStyle = "#4b5563";
     ctx.beginPath();
     ctx.moveTo(0, height * 0.72);
@@ -166,7 +320,6 @@
   function drawGroundAndGeyser(width, height) {
     const groundTop = height * 0.72;
 
-    // Mineral-rich ground plane
     const ground = ctx.createLinearGradient(0, groundTop - 20, 0, height);
     ground.addColorStop(0, "#8c7355");
     ground.addColorStop(0.4, "#6e5a45");
@@ -181,7 +334,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Shallow turquoise geothermal pool around the vent
     const cx = width * 0.5;
     const cy = groundTop + 10;
     const poolRx = Math.min(width * 0.22, 180);
@@ -217,7 +369,6 @@
     ctx.ellipse(cx, groundTop - 16, 18, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Scattered mineral rocks
     const rocks = [
       { x: 0.14, y: 0.82, rx: 22, ry: 12 },
       { x: 0.24, y: 0.78, rx: 14, ry: 8 },
@@ -243,6 +394,74 @@
     }
   }
 
+  function drawPlayer() {
+    const p = state.player;
+    const isMoving = p.grounded && Math.abs(p.vx) > 1;
+    const swing = isMoving ? Math.sin(p.walkPhase) * 8 : 0;
+    const idleBob = p.grounded && !isMoving ? Math.sin(state.elapsed * 3) * 1.5 : 0;
+
+    // Ground shadow
+    const shadowScale = Math.max(0.45, 1 - (getGroundY() - p.y) / 140);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.3)";
+    ctx.beginPath();
+    ctx.ellipse(p.x, getGroundY() + 2, 13 * shadowScale, 4 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(p.x, p.y + idleBob);
+    ctx.scale(p.facing, 1);
+
+    // Legs
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+
+    ctx.beginPath();
+    ctx.moveTo(-4, -14);
+    ctx.lineTo(-4 + swing, -2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(4, -14);
+    ctx.lineTo(4 - swing, -2);
+    ctx.stroke();
+
+    // Torso (explorer jacket)
+    ctx.fillStyle = "#f97316";
+    ctx.beginPath();
+    ctx.roundRect(-10, -32, 20, 20, 6);
+    ctx.fill();
+
+    // Arm swinging
+    ctx.strokeStyle = "#fb923c";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, -28);
+    ctx.lineTo(-swing * 0.9 + 2, -16);
+    ctx.stroke();
+
+    // Head
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.arc(0, -39, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Safety helmet / cap
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(0, -41, 9.5, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Eye
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(3.5, -39, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function render() {
     const { width, height } = state;
 
@@ -251,6 +470,7 @@
     drawMountains(width, height);
     drawSteam();
     drawGroundAndGeyser(width, height);
+    drawPlayer();
   }
 
   function loop(timestamp) {
@@ -260,7 +480,6 @@
       state.lastTime = timestamp;
     }
 
-    // Clamp delta time to avoid huge jumps when switching tabs
     const dt = Math.min((timestamp - state.lastTime) / 1000, 0.05);
     state.lastTime = timestamp;
 
@@ -279,5 +498,7 @@
   }
 
   window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("keydown", handleKeyDown);
+  window.addEventListener("keyup", handleKeyUp);
   document.addEventListener("DOMContentLoaded", start);
 })();
