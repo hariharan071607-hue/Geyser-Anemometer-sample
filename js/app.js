@@ -11,6 +11,8 @@
   const windTargetZone = document.getElementById("wind-target-zone");
   const batteryFill = document.getElementById("battery-fill");
   const batteryDisplay = document.getElementById("battery-display");
+  const battery2Fill = document.getElementById("battery2-fill");
+  const battery2Display = document.getElementById("battery2-display");
   const warningBanner = document.getElementById("warning-banner");
   const targetDisplay = document.getElementById("target-display");
   const syncDisplay = document.getElementById("sync-display");
@@ -72,6 +74,7 @@
     levelIndex: 0,
     syncProgress: 0,
     battery: 100,
+    battery2: 100,
     allComplete: false,
     player: {
       x: 180,
@@ -251,6 +254,7 @@
     state.levelIndex = index;
     state.syncProgress = 0;
     state.battery = 100;
+    state.battery2 = 100;
     state.allComplete = false;
     const level = LEVELS[state.levelIndex];
     state.selectedTowerIndex = 0;
@@ -351,9 +355,10 @@
       loadLevel(state.allComplete ? 0 : state.levelIndex);
     } else if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
       const p = state.player;
-      if (p.dashCooldown <= 0 && p.dashTimer <= 0) {
+      if (p.dashCooldown <= 0 && p.dashTimer <= 0 && state.battery2 >= 35) {
         p.dashTimer = 0.16;
         p.dashCooldown = 1.2;
+        state.battery2 = Math.max(0, state.battery2 - 35);
         p.dashDir = state.keys.left ? -1 : state.keys.right ? 1 : p.facing;
         p.facing = p.dashDir;
         p.vy = 0;
@@ -621,24 +626,35 @@
       windGaugeFill.style.width = `${Math.min(100, (avgWind / 10) * 100)}%`;
     }
 
-    // Battery drain (slightly faster while actively rotating the rotor)
+    // Dual-battery energy & recharge system
+    // B1 (Core/Rotor): drains while adjusting rotors, recharges gently when idle
+    // B2 (Mobility/Dash): consumed on dash, steadily recharges over time
     const rotating = state.keys.rotateLeft || state.keys.rotateRight || state.mouseDragging;
     if (!state.allComplete) {
-      state.battery = Math.max(0, state.battery - (rotating ? 2.2 : 0.7) * dt);
-    }
-    if (batteryDisplay) {
-      batteryDisplay.textContent = `${Math.round(state.battery)}%`;
-    }
-    if (batteryFill) {
-      batteryFill.style.width = `${state.battery}%`;
-      if (state.battery < 25) {
-        batteryFill.style.backgroundColor = "#f87171";
-      } else if (state.battery < 50) {
-        batteryFill.style.backgroundColor = "#facc15";
+      if (rotating) {
+        state.battery = Math.max(0, state.battery - 3.2 * dt);
       } else {
-        batteryFill.style.backgroundColor = "#4ade80";
+        state.battery = Math.min(100, state.battery + 1.4 * dt);
       }
+      state.battery2 = Math.min(100, state.battery2 + 12 * dt);
     }
+
+    const updateBatteryUI = (value, fillEl, textEl) => {
+      if (textEl) textEl.textContent = `${Math.round(value)}%`;
+      if (fillEl) {
+        fillEl.style.width = `${value}%`;
+        if (value < 25) {
+          fillEl.style.backgroundColor = "#f87171";
+        } else if (value < 50) {
+          fillEl.style.backgroundColor = "#facc15";
+        } else {
+          fillEl.style.backgroundColor = "#4ade80";
+        }
+      }
+    };
+
+    updateBatteryUI(state.battery, batteryFill, batteryDisplay);
+    updateBatteryUI(state.battery2, battery2Fill, battery2Display);
 
     // Warnings indicator
     const level = LEVELS[state.levelIndex];
