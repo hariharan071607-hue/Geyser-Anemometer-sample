@@ -25,9 +25,15 @@
       targetMax: 5.8,
       holdSeconds: 2.0,
       initialRotorDeg: 45,
+      tutorial: [
+        "Move: A/D or Arrows  •  Jump: W/Space  •  Dash: Shift",
+        "Select Tower: Click or 1/2/3/Tab  •  Adjust Rotor: Q/E or Drag",
+        "Calibrate all 3 towers to hold Avg Wind in the green Target zone!",
+      ],
       towers: [
-        { xRatio: 0.14, mastHeight: 112, baseWind: 5.4, gustOffset: 0.3, label: "T1" },
-        { xRatio: 0.86, mastHeight: 126, baseWind: 6.4, gustOffset: 2.1, label: "T2" },
+        { xRatio: 0.12, mastHeight: 112, baseWind: 5.2, gustOffset: 0.3, label: "T1" },
+        { xRatio: 0.32, mastHeight: 96, baseWind: 5.8, gustOffset: 1.4, label: "T2" },
+        { xRatio: 0.86, mastHeight: 126, baseWind: 6.1, gustOffset: 2.1, label: "T3" },
       ],
     },
     {
@@ -1060,6 +1066,36 @@
     ctx.restore();
   }
 
+  function drawTutorialOverlay(width) {
+    const level = LEVELS[state.levelIndex];
+    if (!level || !level.tutorial || state.allComplete) return;
+
+    const lines = level.tutorial;
+    const boxW = Math.min(480, width - 32);
+    const lineH = 18;
+    const boxH = lines.length * lineH + 18;
+    const boxX = (width - boxW) / 2;
+    const boxY = 74;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < lines.length; i += 1) {
+      ctx.fillText(lines[i], width / 2, boxY + 14 + i * lineH + 4);
+    }
+    ctx.restore();
+  }
+
   function render() {
     const { width, height } = state;
 
@@ -1072,6 +1108,7 @@
       state.towers[i].draw(ctx, width, getGroundY(), i === state.selectedTowerIndex);
     }
     drawPlayer();
+    drawTutorialOverlay(width);
   }
 
   function loop(timestamp) {
