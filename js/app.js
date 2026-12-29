@@ -39,7 +39,131 @@
       walkPhase: 0,
       initialized: false,
     },
+    towers: [],
   };
+
+  class AnemometerTower {
+    constructor({ xRatio, mastHeight = 110, baseWind = 6, gustOffset = 0, label = "A" }) {
+      this.xRatio = xRatio;
+      this.mastHeight = mastHeight;
+      this.baseWind = baseWind;
+      this.gustOffset = gustOffset;
+      this.label = label;
+      this.windSpeed = baseWind;
+      this.angle = Math.random() * Math.PI * 2;
+    }
+
+    update(dt, elapsed) {
+      const gust = Math.sin(elapsed * 1.1 + this.gustOffset) * 2.2
+        + Math.sin(elapsed * 2.7 + this.gustOffset * 1.7) * 0.9;
+      this.windSpeed = Math.max(0.5, this.baseWind + gust);
+      // Spin cups proportionally to wind speed
+      this.angle += this.windSpeed * 0.95 * dt;
+    }
+
+    draw(ctx, width, groundY) {
+      const x = width * this.xRatio;
+      const topY = groundY - this.mastHeight;
+
+      // Ground concrete pad
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(x - 16, groundY - 4, 32, 6);
+
+      // Steel lattice mast
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x - 7, groundY - 4);
+      ctx.lineTo(x - 2, topY);
+      ctx.moveTo(x + 7, groundY - 4);
+      ctx.lineTo(x + 2, topY);
+      ctx.stroke();
+
+      // Cross-bracing rungs
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#94a3b8";
+      const rungs = 5;
+      for (let i = 1; i < rungs; i += 1) {
+        const t = i / rungs;
+        const y = groundY - 4 - t * (this.mastHeight - 4);
+        const halfW = 7 - t * 5;
+        ctx.beginPath();
+        ctx.moveTo(x - halfW, y);
+        ctx.lineTo(x + halfW, y);
+        ctx.stroke();
+      }
+
+      // Cross-arm & vane
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x - 18, topY + 6);
+      ctx.lineTo(x + 18, topY + 6);
+      ctx.stroke();
+
+      // Wind vane tail fin
+      ctx.fillStyle = "#f97316";
+      ctx.beginPath();
+      ctx.moveTo(x + 14, topY + 6);
+      ctx.lineTo(x + 24, topY + 1);
+      ctx.lineTo(x + 24, topY + 11);
+      ctx.closePath();
+      ctx.fill();
+
+      // Spinning 3-cup rotor head
+      const rotorX = x;
+      const rotorY = topY - 4;
+      const armLen = 15;
+
+      for (let i = 0; i < 3; i += 1) {
+        const a = this.angle + (i * Math.PI * 2) / 3;
+        const cx = rotorX + Math.cos(a) * armLen;
+        const cy = rotorY + Math.sin(a) * 5;
+        const depth = Math.sin(a); // pseudo-3D depth for cup size
+
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(rotorX, rotorY);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+
+        ctx.fillStyle = depth >= 0 ? "#38bdf8" : "#0284c7";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4.2 + depth * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Center hub
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(rotorX, rotorY, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Readout badge
+      const badgeW = 62;
+      const badgeH = 18;
+      const badgeX = x - badgeW / 2;
+      const badgeY = topY + 20;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+      ctx.beginPath();
+      ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 4);
+      ctx.fill();
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${this.label}: ${this.windSpeed.toFixed(1)} m/s`, x, badgeY + badgeH / 2 + 0.5);
+    }
+  }
+
+  function initTowers() {
+    state.towers = [
+      new AnemometerTower({ xRatio: 0.14, mastHeight: 112, baseWind: 5.4, gustOffset: 0.3, label: "T1" }),
+      new AnemometerTower({ xRatio: 0.86, mastHeight: 126, baseWind: 6.8, gustOffset: 2.1, label: "T2" }),
+    ];
+  }
 
   const GRAVITY = 1050;
 
@@ -240,6 +364,10 @@
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.radius += 14 * dt;
+    }
+
+    for (const tower of state.towers) {
+      tower.update(dt, state.elapsed);
     }
 
     updatePlayer(dt);
@@ -470,6 +598,9 @@
     drawMountains(width, height);
     drawSteam();
     drawGroundAndGeyser(width, height);
+    for (const tower of state.towers) {
+      tower.draw(ctx, width, getGroundY());
+    }
     drawPlayer();
   }
 
@@ -491,6 +622,7 @@
 
   function start() {
     if (state.running) return;
+    initTowers();
     resizeCanvas();
     state.running = true;
     state.lastTime = 0;
