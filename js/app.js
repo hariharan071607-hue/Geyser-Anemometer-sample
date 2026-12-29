@@ -85,6 +85,7 @@
     selectedTowerIndex: 0,
     mouseDragging: false,
     levelIndex: 0,
+    mode: "title", // "title" | "playing" | "paused" | "level_complete" | "victory"
     syncProgress: 0,
     battery: 100,
     battery2: 100,
@@ -384,6 +385,36 @@
   }
 
   function handleKeyDown(e) {
+    if (e.code === "KeyP" || e.code === "Escape") {
+      if (state.mode === "playing") {
+        state.mode = "paused";
+        if (statusMessage) statusMessage.textContent = "Paused — Press P or Esc to resume";
+      } else if (state.mode === "paused") {
+        state.mode = "playing";
+        state.lastTime = 0;
+        if (statusMessage) statusMessage.textContent = "Q/E or Drag: Rotor | P: Pause | R: Reset";
+      }
+      return;
+    }
+
+    if (e.code === "Enter") {
+      if (state.mode === "title") {
+        state.mode = "playing";
+        state.lastTime = 0;
+        return;
+      }
+      if (state.mode === "level_complete") {
+        loadLevel(state.levelIndex + 1);
+        state.mode = "playing";
+        return;
+      }
+      if (state.mode === "victory") {
+        loadLevel(0);
+        state.mode = "playing";
+        return;
+      }
+    }
+
     if (e.code === "ArrowLeft" || e.code === "KeyA") {
       state.keys.left = true;
     } else if (e.code === "ArrowRight" || e.code === "KeyD") {
@@ -399,8 +430,10 @@
       state.keys.rotateRight = true;
     } else if (e.code === "KeyR") {
       loadLevel(state.allComplete ? 0 : state.levelIndex);
+      state.mode = "playing";
     } else if (e.code === "Enter" && state.levelComplete && !state.allComplete) {
       loadLevel(state.levelIndex + 1);
+      state.mode = "playing";
     } else if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
       const p = state.player;
       if (p.dashCooldown <= 0 && p.dashTimer <= 0 && state.battery2 >= 35) {
@@ -438,6 +471,36 @@
   }
 
   function handleKeyUp(e) {
+    if (e.code === "KeyP" || e.code === "Escape") {
+      if (state.mode === "playing") {
+        state.mode = "paused";
+        if (statusMessage) statusMessage.textContent = "Paused — Press P or Esc to resume";
+      } else if (state.mode === "paused") {
+        state.mode = "playing";
+        state.lastTime = 0;
+        if (statusMessage) statusMessage.textContent = "Q/E or Drag: Rotor | P: Pause | R: Reset";
+      }
+      return;
+    }
+
+    if (e.code === "Enter") {
+      if (state.mode === "title") {
+        state.mode = "playing";
+        state.lastTime = 0;
+        return;
+      }
+      if (state.mode === "level_complete") {
+        loadLevel(state.levelIndex + 1);
+        state.mode = "playing";
+        return;
+      }
+      if (state.mode === "victory") {
+        loadLevel(0);
+        state.mode = "playing";
+        return;
+      }
+    }
+
     if (e.code === "ArrowLeft" || e.code === "KeyA") {
       state.keys.left = false;
     } else if (e.code === "ArrowRight" || e.code === "KeyD") {
@@ -465,8 +528,24 @@
   }
 
   function handlePointerDown(e) {
-    if (state.levelComplete && !state.allComplete) {
+    if (state.mode === "title") {
+      state.mode = "playing";
+      state.lastTime = 0;
+      return;
+    }
+    if (state.mode === "paused") {
+      state.mode = "playing";
+      state.lastTime = 0;
+      return;
+    }
+    if (state.mode === "level_complete" || (state.levelComplete && !state.allComplete)) {
       loadLevel(state.levelIndex + 1);
+      state.mode = "playing";
+      return;
+    }
+    if (state.mode === "victory") {
+      loadLevel(0);
+      state.mode = "playing";
       return;
     }
 
@@ -865,14 +944,16 @@
           state.objectives.calibrated = true;
           if (state.levelIndex + 1 < LEVELS.length) {
             state.levelComplete = true;
+            state.mode = "level_complete";
             if (statusMessage) {
               statusMessage.textContent = "Level complete! Press Enter or Click to continue.";
               statusMessage.classList.add("target-met");
             }
           } else {
             state.allComplete = true;
+            state.mode = "victory";
             if (statusMessage) {
-              statusMessage.textContent = "All levels calibrated! Press R to replay.";
+              statusMessage.textContent = "All levels calibrated! Press R or Click to replay.";
               statusMessage.classList.add("target-met");
             }
           }
@@ -1132,6 +1213,41 @@
     const level = LEVELS[state.levelIndex];
     if (!level) return;
 
+    if (state.mode === "title" || state.mode === "paused" || state.mode === "victory") {
+      const boxW = Math.min(400, width - 32);
+      const boxH = 96;
+      const boxX = (width - boxW) / 2;
+      const boxY = state.height * 0.34;
+
+      const heading =
+        state.mode === "title" ? "Geyser Anemometer" :
+        state.mode === "paused" ? "Paused" : "Mission Complete!";
+      const sub =
+        state.mode === "title" ? "Press Enter or Click to Start" :
+        state.mode === "paused" ? "Press P / Esc / Click to Resume" : "Press Enter, R, or Click to Replay";
+
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.strokeStyle = state.mode === "victory" ? "#4ade80" : "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = state.mode === "victory" ? "#4ade80" : "#e2e8f0";
+      ctx.font = "bold 20px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(heading, width / 2, boxY + 34);
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.fillText(sub, width / 2, boxY + 64);
+      ctx.restore();
+      return;
+    }
+
     if (state.levelComplete && !state.allComplete) {
       const boxW = Math.min(380, width - 32);
       const boxH = 88;
@@ -1213,10 +1329,13 @@
       state.lastTime = timestamp;
     }
 
+    // Clamp delta time to avoid huge jumps when switching tabs
     const dt = Math.min((timestamp - state.lastTime) / 1000, 0.05);
     state.lastTime = timestamp;
 
-    update(dt);
+    if (state.mode === "playing") {
+      update(dt);
+    }
     render();
 
     state.rafId = window.requestAnimationFrame(loop);
